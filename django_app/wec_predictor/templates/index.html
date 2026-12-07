@@ -1,0 +1,209 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Predict total power for 49-WEC and 100-WEC wave farm layouts.">
+  <title>WEC Power Predictor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'style.css' %}">
+</head>
+<body
+  data-health-url="{% url 'health_proxy' %}"
+  data-models-url="{% url 'models_proxy' %}"
+  data-validate-url="{% url 'validate_batch' %}"
+  data-predict-url="{% url 'predict_batch' %}"
+  data-template49-url="{% url 'download_template' 49 %}"
+  data-template100-url="{% url 'download_template' 100 %}"
+>
+  <div class="ocean-backdrop" aria-hidden="true" style="--bg-photo: url('{% static 'wec-beach-bg.jpg' %}');"></div>
+  <header class="site-header">
+    <a class="brand" href="{% url 'home' %}" aria-label="WEC Power Predictor home">
+      <span class="brand-mark" aria-hidden="true">≈</span>
+      <span>
+        <strong>WEC Power Predictor</strong>
+        <small>Wave layout intelligence</small>
+      </span>
+    </a>
+    <div class="service-indicator" id="serviceIndicator" aria-live="polite">
+      <span class="status-dot"></span>
+      <span>Checking model service</span>
+    </div>
+  </header>
+
+  <main class="page-shell">
+    <section class="hero">
+      <p class="eyebrow">TOTAL POWER ESTIMATION</p>
+      <h1>Predict the output of your<br><span>WEC layout.</span></h1>
+      <p>Validate a 49-WEC or 100-WEC layout CSV, then estimate total generated power with the matching Random Forest model.</p>
+    </section>
+
+    <div class="workspace">
+      <section class="workflow" aria-label="Prediction workflow">
+        <form id="predictionForm" novalidate>
+          {% csrf_token %}
+
+          <article class="panel">
+            <div class="panel-heading">
+              <span class="step-number">01</span>
+              <div>
+                <h2>Choose the layout model</h2>
+                <p>Select the model that matches the number of WEC devices in every CSV row.</p>
+              </div>
+            </div>
+
+            <div class="model-grid" role="radiogroup" aria-label="WEC model">
+              <button class="model-card" type="button" data-model="49" role="radio" aria-checked="false">
+                <span class="model-icon" aria-hidden="true">49</span>
+                <span>
+                  <strong>49 WEC</strong>
+                  <small>109 input features</small>
+                </span>
+                <span class="choice-mark" aria-hidden="true"></span>
+              </button>
+              <button class="model-card is-selected" type="button" data-model="100" role="radio" aria-checked="true">
+                <span class="model-icon" aria-hidden="true">100</span>
+                <span>
+                  <strong>100 WEC</strong>
+                  <small>211 input features</small>
+                </span>
+                <span class="choice-mark" aria-hidden="true"></span>
+              </button>
+            </div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-heading">
+              <span class="step-number">02</span>
+              <div>
+                <h2>Upload a layout CSV</h2>
+                <p id="uploadHelp">Use the 100-WEC template. Multiple layout rows are supported.</p>
+              </div>
+            </div>
+
+            <div class="upload-zone" id="uploadZone" tabindex="0" role="button" aria-label="Choose a CSV file">
+              <input id="csvFile" name="file" type="file" accept=".csv,text/csv" hidden>
+              <div class="upload-icon" aria-hidden="true">↑</div>
+              <strong id="uploadTitle">Drop your CSV here</strong>
+              <p>or select it from your computer</p>
+              <button class="secondary-button" id="browseButton" type="button">Browse CSV</button>
+            </div>
+
+            <div class="file-row is-hidden" id="fileRow">
+              <div class="file-badge" aria-hidden="true">CSV</div>
+              <div class="file-info">
+                <strong id="fileName">No file selected</strong>
+                <span id="fileStatus">Waiting for validation</span>
+              </div>
+              <button class="text-button" id="replaceButton" type="button">Replace</button>
+            </div>
+
+            <div class="template-row">
+              <span>Need the exact structure?</span>
+              <a id="templateLink" href="{% url 'download_template' 100 %}">Download 100-WEC template</a>
+            </div>
+          </article>
+
+          <article class="panel validation-panel">
+            <div class="panel-heading compact">
+              <span class="step-number">03</span>
+              <div>
+                <h2>Validation</h2>
+                <p>The API checks columns, values, location, and model compatibility.</p>
+              </div>
+            </div>
+            <div class="validation-grid" id="validationGrid">
+              <div><span class="metric-label">Rows</span><strong id="validatedRows">—</strong></div>
+              <div><span class="metric-label">Features</span><strong id="validatedFeatures">211</strong></div>
+              <div><span class="metric-label">Locations</span><strong id="validatedLocations">—</strong></div>
+              <div><span class="metric-label">Status</span><strong id="validationStatus">Awaiting file</strong></div>
+            </div>
+            <div class="notice is-hidden" id="notice" role="alert"></div>
+          </article>
+
+          <button class="primary-button" id="predictButton" type="submit" disabled>
+            <span id="predictButtonText">Validate a CSV to continue</span>
+            <span aria-hidden="true">→</span>
+          </button>
+        </form>
+      </section>
+
+      <section class="results" aria-live="polite">
+        <article class="result-panel" id="resultPanel">
+          <div class="result-header">
+            <div>
+              <p class="eyebrow">PREDICTION RESULTS</p>
+              <h2 id="resultTitle">Ready when you are</h2>
+            </div>
+            <span class="result-state" id="resultState">NO RESULTS</span>
+          </div>
+
+          <div class="empty-result" id="emptyResult">
+            <div class="empty-wave" aria-hidden="true">⌁</div>
+            <h3>Upload a valid layout</h3>
+            <p>Your selected layout, model metrics, and WEC coordinate plot will appear here after prediction.</p>
+          </div>
+
+          <div class="result-content is-hidden" id="resultContent">
+            <div class="power-overview">
+              <div>
+                <span class="metric-label">SELECTED LAYOUT POWER</span>
+                <strong id="heroPower">—</strong>
+                <span id="heroPowerUnit">Watts</span>
+              </div>
+              <div class="model-note" id="modelNote">—</div>
+            </div>
+
+            <div class="result-stats">
+              <div><span>Layouts predicted</span><strong id="resultCount">—</strong></div>
+              <div><span>Average power</span><strong id="averagePower">—</strong></div>
+              <div><span>Model R²</span><strong id="modelR2">—</strong></div>
+            </div>
+
+            <div class="plot-header">
+              <div>
+                <h3>Layout map</h3>
+                <p id="plotCaption">Selected WEC coordinates</p>
+              </div>
+              <span id="locationPill" class="location-pill">—</span>
+            </div>
+            <div class="canvas-shell">
+              <canvas id="layoutCanvas" width="620" height="310" aria-label="Selected WEC layout coordinate plot"></canvas>
+            </div>
+
+            <div class="table-heading">
+              <div>
+                <h3>Batch results</h3>
+                <p>Select a row to inspect its layout map.</p>
+              </div>
+              <button class="secondary-button small" id="downloadResults" type="button">Download CSV</button>
+            </div>
+            <div class="table-shell">
+              <table>
+                <thead>
+                  <tr><th>Layout</th><th>Location</th><th>qW</th><th>Predicted power</th></tr>
+                </thead>
+                <tbody id="resultsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </article>
+
+        <article class="info-card">
+          <h3>Input rules</h3>
+          <ul>
+            <li>Use the matching 49-WEC or 100-WEC template.</li>
+            <li>Each row is one complete WEC layout.</li>
+            <li><code>Total_Power</code>, <code>Power1...PowerN</code>, <code>n_WEC</code>, and <code>record_id</code> are not upload fields.</li>
+          </ul>
+        </article>
+      </section>
+    </div>
+  </main>
+
+  <script src="{% static 'app.js' %}"></script>
+</body>
+</html>
